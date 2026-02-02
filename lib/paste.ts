@@ -42,9 +42,19 @@ export async function getPaste(id: string): Promise<Paste | null> {
   };
 }
 
-/** Increment view count atomically */
+/** Increment views and delete if max_views reached */
 export async function incrementViews(id: string) {
-  await kv.hincrby(pasteKey(id), "views", 1);
+  const paste = await getPaste(id);
+  if (!paste) return;
+
+  const newViews = paste.views + 1;
+
+  // Check max_views
+  if (paste.max_views !== null && newViews >= paste.max_views) {
+    await deletePaste(id);
+  } else {
+    await kv.hincrby(pasteKey(id), "views", 1);
+  }
 }
 
 /** Delete paste */
@@ -52,6 +62,8 @@ export async function deletePaste(id: string) {
   await kv.del(pasteKey(id));
 }
 
-export async function createPaste(paste: Paste) {
-  await savePaste(paste.id, paste);
+/** Create a paste */
+export async function createPaste(id: string, pasteData: Omit<Paste, "id">) {
+  const paste: Paste = { id, ...pasteData };
+  await savePaste(id, paste);
 }
