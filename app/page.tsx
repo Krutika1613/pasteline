@@ -1,87 +1,94 @@
 "use client";
-
 import { useState } from "react";
 
 export default function Home() {
   const [content, setContent] = useState("");
   const [ttl, setTtl] = useState("");
   const [views, setViews] = useState("");
-  const [url, setUrl] = useState("");
+  const [result, setResult] = useState("");
   const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setUrl("");
+    setResult("");
 
     try {
-     const res = await fetch("/api/pastes", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    content,
-    ttl_seconds: ttl ? Number(ttl) : undefined,
-    max_views: views ? Number(views) : undefined,
-  }),
-});
+      const res = await fetch("/api/pastes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content,
+          ttl_seconds: ttl ? Number(ttl) : undefined,
+          max_views: views ? Number(views) : undefined,
+        }),
+      });
 
-const text = await res.text();
-const data = text ? JSON.parse(text) : null;
+      const data = await res.json();
 
-if (!res.ok) {
-  setError(data?.error || "Something went wrong");
-  return;
-}
-
-setUrl(data.url);
-
-    } catch (err) {
-      console.error(err);
+      if (!res.ok) setError(data.error || "Something went wrong");
+      else setResult(data.url);
+    } catch {
       setError("Failed to connect to server");
     }
   }
 
   return (
-    <main style={{ padding: 24, maxWidth: 600 }}>
-      <h2>Pastebin Lite</h2>
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        background: "linear-gradient(135deg, #667eea, #764ba2)",
+        color: "white",
+      }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        style={{
+          width: 400,
+          background: "rgba(0,0,0,0.3)",
+          padding: 24,
+          borderRadius: 12,
+          textAlign: "center",
+        }}
+      >
+        <h1 style={{ fontWeight: "bold", fontStyle: "italic", fontSize: 24 }}>
+          Pastebin Lite
+        </h1>
 
-      <form onSubmit={handleSubmit}>
         <textarea
-          placeholder="Enter your paste"
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          rows={8}
-          style={{ width: "100%" }}
+          placeholder="Paste content..."
+          style={{ width: "100%", height: 120, marginTop: 12 }}
         />
 
-        <br /><br />
-
         <input
-          placeholder="TTL seconds (optional)"
+          placeholder="TTL (seconds)"
           value={ttl}
           onChange={(e) => setTtl(e.target.value)}
+          style={{ width: "100%", marginTop: 8 }}
         />
-
-        <br /><br />
 
         <input
-          placeholder="Max views (optional)"
+          placeholder="Max views"
           value={views}
           onChange={(e) => setViews(e.target.value)}
+          style={{ width: "100%", marginTop: 8 }}
         />
 
-        <br /><br />
+        <button style={{ marginTop: 12, width: "100%" }}>Create Paste</button>
 
-        <button type="submit">Create Paste</button>
+        {result && (
+          <p style={{ marginTop: 12 }}>
+            Share: <a href={result}>{result}</a>
+          </p>
+        )}
+
+        {error && <p style={{ color: "red", marginTop: 12 }}>{error}</p>}
       </form>
-
-      {url && (
-        <p>
-          ✅ Share link: <a href={url}>{url}</a>
-        </p>
-      )}
-
-      {error && <p style={{ color: "red" }}>{error}</p>}
     </main>
   );
 }

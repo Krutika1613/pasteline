@@ -1,9 +1,9 @@
-import kv from "@/lib/kv";
+import { kv } from "@vercel/kv";
 
 export async function GET() {
   try {
     await kv.ping();
-    return Response.json({ ok: true }, { status: 200 });
+    return Response.json({ ok: true });
   } catch {
     return Response.json({ ok: false }, { status: 500 });
   }

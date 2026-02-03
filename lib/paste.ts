@@ -5,19 +5,18 @@ export function pasteKey(id: string) {
   return `paste:${id}`;
 }
 
-/** Paste shape used in the app */
 export type Paste = {
   id: string;
   content: string;
-  created_at: number;      // epoch ms
+  created_at: number;
   expires_at: number | null;
   max_views: number | null;
   views: number;
 };
 
-/** Save a paste to Redis */
-export async function savePaste(id: string, paste: Paste) {
-  await kv.hset(pasteKey(id), {
+/** Create & save paste */
+export async function createPaste(paste: Paste) {
+  await kv.hset(pasteKey(paste.id), {
     id: paste.id,
     content: paste.content,
     created_at: paste.created_at,
@@ -27,8 +26,8 @@ export async function savePaste(id: string, paste: Paste) {
   });
 }
 
-/** Fetch a paste from Redis */
-export async function getPaste(id: string): Promise<Paste | null> {
+/** Get paste WITHOUT consuming a view */
+export async function getPasteRaw(id: string): Promise<Paste | null> {
   const data = await kv.hgetall<Record<string, string>>(pasteKey(id));
   if (!data || !data.id) return null;
 
@@ -42,28 +41,40 @@ export async function getPaste(id: string): Promise<Paste | null> {
   };
 }
 
-/** Increment views and delete if max_views reached */
-export async function incrementViews(id: string) {
-  const paste = await getPaste(id);
-  if (!paste) return;
+/** Get paste AND consume a view (API logic) */
+export async function getPasteAndConsumeView(
+  id: string,
+  now: number
+): Promise<{
+  content: string;
+  remaining_views: number | null;
+  expires_at: string | null;
+} | null> {
+  const paste = await getPasteRaw(id);
+  if (!paste) return null;
 
-  const newViews = paste.views + 1;
-
-  // Check max_views
-  if (paste.max_views !== null && newViews >= paste.max_views) {
-    await deletePaste(id);
-  } else {
-    await kv.hincrby(pasteKey(id), "views", 1);
+  if (paste.expires_at && paste.expires_at <= now) {
+    await kv.del(pasteKey(id));
+    return null;
   }
-}
 
-/** Delete paste */
-export async function deletePaste(id: string) {
-  await kv.del(pasteKey(id));
-}
+  if (paste.max_views !== null && paste.views >= paste.max_views) {
+    await kv.del(pasteKey(id));
+    return null;
+  }
 
-/** Create a paste */
-export async function createPaste(id: string, pasteData: Omit<Paste, "id">) {
-  const paste: Paste = { id, ...pasteData };
-  await savePaste(id, paste);
+  await kv.hincrby(pasteKey(id), "views", 1);
+
+  const remaining =
+    paste.max_views === null
+      ? null
+      : Math.max(paste.max_views - (paste.views + 1), 0);
+
+  return {
+    content: paste.content,
+    remaining_views: remaining,
+    expires_at: paste.expires_at
+      ? new Date(paste.expires_at).toISOString()
+      : null,
+  };
 }
